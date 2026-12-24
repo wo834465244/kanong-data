@@ -45,8 +45,13 @@ python -m kanong_data stats
 python -m kanong_data serve --port 8000      :: 或双击 scripts\api_server.bat
 ```
 
+浏览器打开 **http://127.0.0.1:8000/** 就是可视化页面（`web/index.html`，单文件，无外部依赖）：
+顶部统计 + 搜索（标题/正文）+ 排序 + “回复 ≥”筛选 + 分页，点任意一行右侧滑出详情
+（正文、图片、全部楼层、原文链接）。每 60 秒自动刷新，可取消勾选。
+
 | 接口 | 说明 |
 |---|---|
+| `GET /` 或 `/ui` | 可视化页面 (HTML) |
 | `GET /health` | `{"ok":true}` |
 | `GET /stats?fid=282` | 总帖数 / 有正文数 / 楼层数 / 最近一次同步 |
 | `GET /threads?fid=282&limit=20&offset=0` | 帖子列表分页；`total` 为总数 |

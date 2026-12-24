@@ -21,6 +21,19 @@ from urllib.parse import urlparse, parse_qs
 DB_PATH = None
 CFG = None
 
+WEB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
+
+
+def _load_index():
+    try:
+        with open(os.path.join(WEB_DIR, "index.html"), encoding="utf-8") as f:
+            return f.read()
+    except Exception:  # noqa: BLE001
+        return "<!doctype html><meta charset='utf-8'><h1>kanong-data</h1><p>web/index.html 缺失</p>"
+
+
+_INDEX_HTML = _load_index()
+
 LIST_FIELDS = ("tid", "fid", "title", "url", "author", "author_uid", "post_time",
                "last_reply_user", "last_reply_time", "replies", "views", "is_new",
                "first_seen_at", "last_seen_at", "post_count")
@@ -176,6 +189,15 @@ class Handler(BaseHTTPRequestHandler):
         if CFG and CFG.get("api_log", False):
             super().log_message(fmt, *args)
 
+    def _send_html(self, text, code=200):
+        body = text.encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
     def _send(self, obj, code=200):
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
@@ -191,7 +213,9 @@ class Handler(BaseHTTPRequestHandler):
             u = urlparse(self.path)
             path = u.path.rstrip("/") or "/"
             q = parse_qs(u.query)
-            if path == "/":
+            if path in ("/", "/ui", "/index.html"):
+                self._send_html(_INDEX_HTML); return
+            if path == "/api":
                 self._send({"name": "kanong-data", "endpoints": [
                     "/health", "/stats", "/threads", "/threads/<tid>",
                     "/threads/<tid>/posts", "/latest", "/search?q="]})
@@ -227,7 +251,8 @@ def serve(cfg, host="127.0.0.1", port=8000):
     if not os.path.exists(DB_PATH):
         raise SystemExit(f"db not found: {DB_PATH} (先跑一次 sync)")
     srv = ThreadingHTTPServer((host, port), Handler)
-    print(f"[api] http://{host}:{port}  db={DB_PATH}", flush=True)
+    print(f"[api] 可视化页面  http://{host}:{port}/", flush=True)
+    print(f"[api] JSON 接口   http://{host}:{port}/threads    db={DB_PATH}", flush=True)
     print("[api] GET /health /stats /threads /threads/<tid> /threads/<tid>/posts /latest /search?q=",
           flush=True)
     try:
