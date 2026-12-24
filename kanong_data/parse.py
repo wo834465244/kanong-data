@@ -36,6 +36,16 @@ def clean_content_html(s):
 
 # ---------------------------------------------------------------- 列表页
 
+def parse_board_name(htmltext):
+    """从列表页 <title>【羊毛交流】·卡农论坛</title> 取版块名。"""
+    m = re.search(r"<title>(.*?)</title>", htmltext, re.S)
+    if not m:
+        return ""
+    t = _html.unescape(m.group(1)).strip()
+    m2 = re.search(r"【(.*?)】", t)
+    return (m2.group(1) if m2 else t).strip()
+
+
 def parse_list(htmltext):
     """解析 forumdisplay 页面，返回帖子列表（每页通常 20 条）。"""
     out = []

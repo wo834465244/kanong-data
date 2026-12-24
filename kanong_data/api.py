@@ -34,7 +34,7 @@ def _load_index():
 
 _INDEX_HTML = _load_index()
 
-LIST_FIELDS = ("tid", "fid", "title", "url", "author", "author_uid", "post_time",
+LIST_FIELDS = ("tid", "fid", "board", "title", "url", "author", "author_uid", "post_time",
                "last_reply_user", "last_reply_time", "replies", "views", "is_new",
                "first_seen_at", "last_seen_at", "post_count")
 DETAIL_FIELDS = LIST_FIELDS + ("content_text", "images", "content_html", "detail_fetched_at")
@@ -98,8 +98,15 @@ def api_stats(q):
             np = c.execute("SELECT COUNT(*) FROM posts").fetchone()[0]
         last = c.execute("SELECT ts, list_rows, new_threads, details_fetched, error "
                          "FROM sync_log ORDER BY id DESC LIMIT 1").fetchone()
+        boards = []
+        try:
+            for b in c.execute("SELECT fid, name FROM boards ORDER BY fid").fetchall():
+                bt = c.execute("SELECT COUNT(*) FROM threads WHERE fid=?", (b["fid"],)).fetchone()[0]
+                boards.append({"fid": b["fid"], "name": b["name"] or str(b["fid"]), "threads": bt})
+        except Exception:  # noqa: BLE001
+            pass
         return {"threads": n, "with_detail": wd, "posts": np,
-                "last_sync": dict(last) if last else None}
+                "boards": boards, "last_sync": dict(last) if last else None}
     finally:
         c.close()
 
@@ -113,10 +120,13 @@ def api_threads(q):
     kw = _s(q, "q")
     since = _s(q, "since")
     min_replies = _int(q, "min_replies", 0, 0)
+    board = _s(q, "board")
 
     where, args = ["1=1"], []
     if fid:
         where.append("fid=?"); args.append(fid)
+    if board:
+        where.append("board=?"); args.append(board)
     if kw:
         where.append("(title LIKE ? OR content_text LIKE ?)"); args += [f"%{kw}%", f"%{kw}%"]
     if since:

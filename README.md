@@ -7,7 +7,8 @@
 
 ## 功能
 
-- 抓版块帖子列表（默认 `fid=282` 羊毛专区，前 5 页，每页 20 条）
+- 抓版块帖子列表（多版块：`fid=282` 羊毛专区 + `fid=169` 羊毛交流，各前 5 页，每页 20 条）
+- 每条帖子带版块标签 `board`（羊毛专区 / 羊毛交流），API / 页面 / 搜索都能按它筛
 - 抓帖子明细：首帖正文（纯文本 + 原始 HTML + 图片链接）、本页所有回复楼层
 - 落库 SQLite（`data/kanong.db`）：`threads` / `posts` / `sync_log`
 - 增量同步：按 `tid` 去重，列表字段（回复数/浏览数/最后回复）随抓随更；
@@ -23,11 +24,11 @@ cd C:\Users\czll\kanong-data
 python -m kanong_data run
 :: 或双击 scripts\run_all.bat（带看门狗，挂了自动重启）
 
-:: 同步一次（默认配置：fid=282，pages=1-5）
+:: 同步一次（默认配置：fids=[282,169]，pages=1-5）
 python -m kanong_data sync
 
 :: 自定义
-python -m kanong_data sync --fid 282 --pages 1-5 --max-detail 120
+python -m kanong_data sync --fids 282,169 --pages 1-5 --max-detail 120
 
 :: 循环同步（每 60 秒一次，日志追加到 data\sync.log）
 python -m kanong_data loop --interval 60 --log data\sync.log
@@ -94,7 +95,8 @@ r.latest(limit=10)                # 最新
 | 字段 | 默认 | 说明 |
 |---|---|---|
 | `db` | `data/kanong.db` | SQLite 路径（相对项目根） |
-| `fid` | `282` | 版块 ID（羊毛专区） |
+| `fids` | `[282, 169]` | 版块 ID 列表：282 羊毛专区、169 羊毛交流 |
+| `fid` | `282` | 兼容旧配置；`sync --fid 282` 可临时只抓一个版块 |
 | `pages` | `5` | 抓取前几页（数字或列表） |
 | `orderby` | `null` | 可选 `lastpost` / `heats` / `replies` / `views` / `dateline` |
 | `interval` | `60` | 循环间隔秒数 |

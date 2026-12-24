@@ -9,10 +9,19 @@ from . import sync, parse, http
 from .db import DB
 
 
+def _apply_fids(cfg, a):
+    """--fids 169,282 或 --fid 169 覆盖配置里的版块列表。"""
+    if getattr(a, "fids", None):
+        cfg["fids"] = parse_pages(a.fids)
+    if getattr(a, "fid", None):
+        cfg["fids"] = [a.fid]
+    cfg["fid"] = cfg["fids"][0]
+    return cfg
+
+
 def cmd_sync(a):
     cfg = sync.load_config(a.config)
-    if a.fid:
-        cfg["fid"] = a.fid
+    _apply_fids(cfg, a)
     if a.pages:
         cfg["pages"] = parse_pages(a.pages)
     if a.orderby:
@@ -21,7 +30,7 @@ def cmd_sync(a):
         cfg["sleep"] = a.sleep
     if a.max_detail is not None:
         cfg["max_detail_per_sync"] = a.max_detail
-    print(f"[sync] fid={cfg['fid']} pages={cfg['pages']} db={cfg['db']}")
+    print(f"[sync] fids={cfg['fids']} pages={cfg['pages']} db={cfg['db']}")
     st = sync.sync_once(cfg)
     print(json.dumps(st, ensure_ascii=False, indent=1))
 
@@ -40,13 +49,12 @@ def parse_pages(s):
 
 def cmd_loop(a):
     cfg = sync.load_config(a.config)
-    if a.fid:
-        cfg["fid"] = a.fid
+    _apply_fids(cfg, a)
     if a.pages:
         cfg["pages"] = parse_pages(a.pages)
     if a.sleep is not None:
         cfg["sleep"] = a.sleep
-    print(f"[loop] fid={cfg['fid']} pages={cfg['pages']} interval={a.interval or cfg['interval']}s")
+    print(f"[loop] fids={cfg['fids']} pages={cfg['pages']} interval={a.interval or cfg['interval']}s")
     logf = a.log
     if logf and not os.path.isabs(logf):
         logf = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), logf)
@@ -62,13 +70,16 @@ def _rowview(r):
 def cmd_list(a):
     cfg = sync.load_config(a.config)
     db = DB(cfg["db"])
-    fid = a.fid or cfg["fid"]
-    rows = db.conn.execute(
-        "SELECT * FROM threads WHERE fid=? ORDER BY tid DESC LIMIT ?", (fid, a.limit)).fetchall()
+    if a.fid:
+        rows = db.conn.execute(
+            "SELECT * FROM threads WHERE fid=? ORDER BY tid DESC LIMIT ?", (a.fid, a.limit)).fetchall()
+    else:
+        rows = db.conn.execute(
+            "SELECT * FROM threads ORDER BY tid DESC LIMIT ?", (a.limit,)).fetchall()
     for r in rows:
-        print(f"{r['tid']} | {r['post_time']} | 回{r['replies']} 看{r['views']} | "
+        print(f"f{r['fid']} {r['tid']} | {r['post_time']} | 回{r['replies']} 看{r['views']} | "
               f"{r['author']} | {r['title'][:50]}")
-    print(f"-- {len(rows)} rows (fid={fid})")
+    print(f"-- {len(rows)} rows (fid={a.fid or 'all'})")
     db.close()
 
 
@@ -94,7 +105,10 @@ def cmd_show(a):
 def cmd_stats(a):
     cfg = sync.load_config(a.config)
     db = DB(cfg["db"])
-    print(json.dumps(db.stat(a.fid or cfg["fid"]), ensure_ascii=False, indent=1))
+    print(json.dumps(db.stat(a.fid), ensure_ascii=False, indent=1))
+    for b in db.boards():
+        n = db.conn.execute("SELECT COUNT(*) FROM threads WHERE fid=?", (b["fid"],)).fetchone()[0]
+        print(f"  board fid={b['fid']} {b['name']}  threads={n}")
     rows = db.conn.execute(
         "SELECT ts, list_rows, new_threads, updated_threads, details_fetched, error "
         "FROM sync_log ORDER BY id DESC LIMIT 10").fetchall()
@@ -120,8 +134,7 @@ def cmd_run(a):
     """单进程：API + 同步循环。"""
     from . import runner
     cfg = sync.load_config(a.config)
-    if a.fid:
-        cfg["fid"] = a.fid
+    _apply_fids(cfg, a)
     if a.pages:
         cfg["pages"] = parse_pages(a.pages)
     if a.sleep is not None:
@@ -136,12 +149,14 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     s = sub.add_parser("sync", help="同步一次")
-    s.add_argument("--fid", type=int); s.add_argument("--pages"); s.add_argument("--orderby")
+    s.add_argument("--fid", type=int); s.add_argument("--fids", help="多个版块, 如 282,169")
+    s.add_argument("--pages"); s.add_argument("--orderby")
     s.add_argument("--sleep", type=float); s.add_argument("--max-detail", type=int)
     s.set_defaults(fn=cmd_sync)
 
     lp = sub.add_parser("loop", help="循环同步")
-    lp.add_argument("--fid", type=int); lp.add_argument("--pages")
+    lp.add_argument("--fid", type=int); lp.add_argument("--fids", help="多个版块, 如 282,169")
+    lp.add_argument("--pages")
     lp.add_argument("--interval", type=int); lp.add_argument("--sleep", type=float)
     lp.add_argument("--max-cycles", type=int)
     lp.add_argument("--log", default=None, help="日志文件(相对项目根)")
@@ -167,7 +182,8 @@ def main(argv=None):
     ra = sub.add_parser("run", help="单进程跑：API + 同步循环（推荐）")
     ra.add_argument("--host", default="127.0.0.1")
     ra.add_argument("--port", type=int, default=8000)
-    ra.add_argument("--fid", type=int); ra.add_argument("--pages")
+    ra.add_argument("--fid", type=int); ra.add_argument("--fids", help="多个版块, 如 282,169")
+    ra.add_argument("--pages")
     ra.add_argument("--interval", type=int); ra.add_argument("--sleep", type=float)
     ra.add_argument("--log", default=None)
     ra.set_defaults(fn=cmd_run)

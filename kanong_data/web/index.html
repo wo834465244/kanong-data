@@ -56,6 +56,10 @@
     border:1px solid var(--line);color:var(--dim);margin-left:6px}
   .badge.hot{color:var(--warn);border-color:#4a3a12}
   .badge.new{color:var(--ok);border-color:#1d4a26}
+  .bbadge{display:inline-block;font-size:11px;padding:0 6px;border-radius:4px;margin-right:6px;
+    border:1px solid var(--line);color:var(--dim);vertical-align:1px;white-space:nowrap}
+  .bbadge.b1{color:#79c0ff;border-color:#1f4a7a;background:#12283f}
+  .bbadge.b2{color:#7ee787;border-color:#1e5a2b;background:#122a18}
   .empty{padding:40px;text-align:center;color:var(--dim)}
 
   .pager{display:flex;align-items:center;gap:10px;padding:12px;color:var(--dim);font-size:13px;flex-wrap:wrap}
@@ -103,6 +107,7 @@
     <label class="ck"><input type="checkbox" id="auto" checked> 自动刷新 60s</label>
   </div>
   <div class="tools">
+    <select id="fid"><option value="">全部版块</option></select>
     <input type="text" id="q" placeholder="搜索标题 / 正文…（回车）" />
     <input type="number" id="minRep" placeholder="回复 ≥" style="width:84px" min="0" />
     <select id="order">
@@ -157,7 +162,8 @@
 
 <script>
 const $ = s => document.querySelector(s);
-const state = { limit: 20, offset: 0, order: 'tid_desc', q: '', minReplies: '', total: 0, active: null };
+const state = { limit: 20, offset: 0, order: 'tid_desc', q: '', minReplies: '', fid: '', total: 0, active: null };
+const boardCls = b => b === '羊毛专区' ? 'b1' : (b === '羊毛交流' ? 'b2' : '');
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 function fmt(n){ if(n == null) return '-'; return n >= 10000 ? (n/1000|0)/10 + 'k' : String(n); }
@@ -172,17 +178,26 @@ async function loadStats(){
   try{
     const s = await api('/stats');
     const ls = s.last_sync ? `最近同步 <b>${esc(s.last_sync.ts)}</b>` : '尚未同步';
+    const bchips = (s.boards || []).map(b =>
+      `<span class="chip"><span class="bbadge ${boardCls(b.name)}">${esc(b.name)}</span> <b>${b.threads}</b></span>`).join('');
     $('#chips').innerHTML =
       `<span class="chip">帖子 <b>${s.threads}</b></span>
        <span class="chip">有正文 <b>${s.with_detail}</b></span>
        <span class="chip">楼层 <b>${s.posts}</b></span>
+       ${bchips}
        <span class="chip">${ls}</span>`;
+    // 版块下拉
+    const sel = $('#fid'), cur = state.fid || sel.value || '';
+    sel.innerHTML = '<option value="">全部版块</option>' +
+      (s.boards || []).map(b => `<option value="${b.fid}">${esc(b.name)} (${b.threads})</option>`).join('');
+    sel.value = cur;
   }catch(e){ $('#chips').innerHTML = `<span class="chip err">stats 失败: ${esc(e.message)}</span>`; }
 }
 
 function qs(){
   const p = new URLSearchParams();
   p.set('limit', state.limit); p.set('offset', state.offset); p.set('order', state.order);
+  if(state.fid) p.set('fid', state.fid);
   if(state.q) p.set('q', state.q);
   if(state.minReplies) p.set('min_replies', state.minReplies);
   return p.toString();
@@ -203,6 +218,7 @@ async function loadList(){
         return `<tr data-tid="${it.tid}" class="${state.active===it.tid?'active':''}">
           <td class="tid">${it.tid}</td>
           <td>
+            ${it.board ? `<span class="bbadge ${boardCls(it.board)}">${esc(it.board)}</span>` : ''}
             <span class="title">${esc(it.title)}${badges}</span>
             ${it.has_detail ? '<div class="sub">有正文</div>' : ''}
           </td>
@@ -237,6 +253,7 @@ async function openThread(tid){
     document.title = (d.title || tid) + ' · 卡农数据';
     $('#dtitle').textContent = d.title || ('tid ' + tid);
     $('#dmeta').innerHTML = `
+      ${d.board ? `<span class="bbadge ${boardCls(d.board)}">${esc(d.board)}</span>` : ''}
       <span>tid <b>${d.tid}</b></span>
       <span>作者 <b>${esc(d.author||'-')}</b></span>
       <span>${esc(d.post_time||'')}</span>
@@ -277,15 +294,17 @@ function bind(){
     state.q = $('#q').value.trim();
     state.minReplies = $('#minRep').value.trim();
     state.order = $('#order').value;
+    state.fid = $('#fid').value;
     state.offset = 0;
     loadList();
   };
   $('#btnGo').onclick = go;
+  $('#fid').onchange = go;
   $('#q').addEventListener('keydown', e => { if(e.key === 'Enter') go(); });
   $('#order').onchange = go;
   $('#btnReset').onclick = () => {
-    $('#q').value = ''; $('#minRep').value = ''; $('#order').value = 'tid_desc';
-    state.order = 'tid_desc'; state.q = ''; state.minReplies = ''; state.offset = 0;
+    $('#q').value = ''; $('#minRep').value = ''; $('#order').value = 'tid_desc'; $('#fid').value = '';
+    state.order = 'tid_desc'; state.q = ''; state.minReplies = ''; state.fid = ''; state.offset = 0;
     loadList();
   };
   $('#prev').onclick = () => { if(state.offset > 0){ state.offset = Math.max(0, state.offset - state.limit); loadList(); } };
