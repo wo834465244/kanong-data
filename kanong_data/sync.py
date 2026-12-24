@@ -19,6 +19,7 @@ def load_config(path=None):
         "max_detail_per_sync": 40,
         "detail_pages": 1,
         "full_sweep_every": 10,
+        "push_on_new": True,
     }
     if path and os.path.exists(path):
         with open(path, encoding="utf-8") as f:
@@ -134,10 +135,18 @@ def run_loop(cfg, interval=None, max_cycles=None, log_file=None):
             c["pages"] = base_pages if full else [1]
             print(f"\n=== sync #{cycle} @ {time.strftime('%Y-%m-%d %H:%M:%S')} "
                   f"{'[full ' + str(base_pages) + 'p]' if full else '[page 1]'} ===", flush=True)
+            st = None
             try:
-                sync_once(c, db)
+                st = sync_once(c, db)
             except Exception as e:  # noqa: BLE001
                 print("  [FATAL]", e, flush=True)
+            # 业务规则: 只要有新帖，就把最新数据库提交并推到 git
+            if st and st.get("new", 0) > 0 and cfg.get("push_on_new", True):
+                from .gitpush import push_db
+                msg = (f"auto: 新帖 {st['new']} 条 — 数据库同步 "
+                       f"@{time.strftime('%Y-%m-%d %H:%M:%S')}")
+                ok, info = push_db(cfg["db"], msg)
+                print(f"  [git] {'OK' if ok else 'FAIL'} {info}", flush=True)
             if max_cycles and cycle >= max_cycles:
                 break
             sleep = max(1.0, interval - (time.time() - t0))

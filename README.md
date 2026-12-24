@@ -94,6 +94,7 @@ r.latest(limit=10)                # 最新
 | `interval` | `60` | 循环间隔秒数 |
 | `sleep` | `0.4` | 请求最小间隔（礼貌限速） |
 | `full_sweep_every` | `10` | 循环模式下每 N 轮做一次 1~5 页全扫，其余轮只扫第 1 页（新帖都在这） |
+| `push_on_new` | `true` | 本轮发现新帖 (`new>0`) 时，checkpoint 后 commit + push 数据库到 git |
 | `max_detail_per_sync` | `40` | 单轮最多补拉多少条详情 |
 | `detail_pages` | `1` | 详情取第几页（预留） |
 
@@ -136,6 +137,7 @@ kanong-data/
 │  ├─ parse.py     列表 / 详情解析
 │  ├─ db.py        SQLite 存储
 │  ├─ sync.py      同步逻辑（一次 / 循环）
+│  ├─ gitpush.py   有新帖时自动 commit + push 数据库
 │  ├─ api.py       本地只读 JSON HTTP 接口
 │  └─ cli.py       命令行入口
 ├─ run_loop.py     常驻循环入口（写 pid/state）
