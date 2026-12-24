@@ -244,13 +244,18 @@ class Handler(BaseHTTPRequestHandler):
             self._send({"error": str(e)}, 500)
 
 
-def serve(cfg, host="127.0.0.1", port=8000):
+def make_server(cfg, host="127.0.0.1", port=8000):
+    """创建 HTTP 服务（不启动）。给 serve() 和 runner.run_all() 共用。"""
     global DB_PATH, CFG
     CFG = cfg
     DB_PATH = cfg["db"]
     if not os.path.exists(DB_PATH):
         raise SystemExit(f"db not found: {DB_PATH} (先跑一次 sync)")
-    srv = ThreadingHTTPServer((host, port), Handler)
+    return ThreadingHTTPServer((host, port), Handler)
+
+
+def serve(cfg, host="127.0.0.1", port=8000):
+    srv = make_server(cfg, host, port)
     print(f"[api] 可视化页面  http://{host}:{port}/", flush=True)
     print(f"[api] JSON 接口   http://{host}:{port}/threads    db={DB_PATH}", flush=True)
     print("[api] GET /health /stats /threads /threads/<tid> /threads/<tid>/posts /latest /search?q=",

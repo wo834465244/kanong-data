@@ -109,6 +109,27 @@ def cmd_serve(a):
     api.serve(cfg, host=a.host, port=a.port)
 
 
+def _resolve_log(p):
+    if not p:
+        return None
+    return p if os.path.isabs(p) else os.path.join(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__))), p)
+
+
+def cmd_run(a):
+    """单进程：API + 同步循环。"""
+    from . import runner
+    cfg = sync.load_config(a.config)
+    if a.fid:
+        cfg["fid"] = a.fid
+    if a.pages:
+        cfg["pages"] = parse_pages(a.pages)
+    if a.sleep is not None:
+        cfg["sleep"] = a.sleep
+    runner.run_all(cfg, host=a.host, port=a.port, log_file=_resolve_log(a.log),
+                   interval=a.interval)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="kanong_data")
     ap.add_argument("--config", default=None, help="config.json 路径")
@@ -142,6 +163,14 @@ def main(argv=None):
     sv.add_argument("--host", default="127.0.0.1")
     sv.add_argument("--port", type=int, default=8000)
     sv.set_defaults(fn=cmd_serve)
+
+    ra = sub.add_parser("run", help="单进程跑：API + 同步循环（推荐）")
+    ra.add_argument("--host", default="127.0.0.1")
+    ra.add_argument("--port", type=int, default=8000)
+    ra.add_argument("--fid", type=int); ra.add_argument("--pages")
+    ra.add_argument("--interval", type=int); ra.add_argument("--sleep", type=float)
+    ra.add_argument("--log", default=None)
+    ra.set_defaults(fn=cmd_run)
 
     a = ap.parse_args(argv)
     a.fn(a)

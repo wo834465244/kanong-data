@@ -19,6 +19,10 @@
 ```bat
 cd C:\Users\czll\kanong-data
 
+:: 单进程：API + 每分钟同步循环 + 新帖自动推 git（推荐）
+python -m kanong_data run
+:: 或双击 scripts\run_all.bat（带看门狗，挂了自动重启）
+
 :: 同步一次（默认配置：fid=282，pages=1-5）
 python -m kanong_data sync
 
@@ -36,8 +40,10 @@ python -m kanong_data stats
 
 双击脚本：
 
+- `scripts\run_all.bat` —— **单进程常驻**：API(8000) + 同步循环 + 推送（推荐，带看门狗）
 - `scripts\sync_once.bat` —— 同步一次
-- `scripts\run_loop.bat` —— 常驻循环（可见窗口，写 `data\.pid` / `data\_state.json` / `data\sync.log`）
+- `scripts\run_loop.bat` —— 只跑循环（不含 API，调试用）
+- `scripts\api_server.bat` —— 只跑 API（调试用）
 
 ## 读取接口（本地 JSON HTTP）
 
@@ -137,10 +143,12 @@ kanong-data/
 │  ├─ parse.py     列表 / 详情解析
 │  ├─ db.py        SQLite 存储
 │  ├─ sync.py      同步逻辑（一次 / 循环）
+│  ├─ runner.py    单进程模式：API 线程 + 同步循环主线程
 │  ├─ gitpush.py   有新帖时自动 commit + push 数据库
 │  ├─ api.py       本地只读 JSON HTTP 接口
 │  └─ cli.py       命令行入口
-├─ run_loop.py     常驻循环入口（写 pid/state）
+├─ run_all.py      单进程常驻入口（API + 循环 + 推送，写 pid/state）
+├─ run_loop.py     仅循环入口（写 pid/state）
 ├─ scripts/
 │  ├─ sync_once.bat
 │  ├─ run_loop.bat
