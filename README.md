@@ -125,7 +125,7 @@ r.latest(limit=10)                # 最新
 - 站点未开放 JSON API：`/api/` 403，`plugin.php?id=magmobileapi` 不可用，`inajax=1` 只返回 XML 包裹的 HTML 片段
 - 默认 1.0s 间隔、3 次重试，命中 429 时按 Retry-After / 8s 起退避；请勿并发拉取数千页
 - 列表页只有标题/作者/时间/回复/浏览，正文需另请求详情页；部分帖子可能需登录（本工具未带 cookie）
-- `data/` 已在 `.gitignore` 中，不随仓库提交
+- `data/kanong.db` 随仓库提交（提交前做一次 `wal_checkpoint`，保证是完整单文件；`-wal/-shm`、日志、pid 不入仓）
 
 ## 目录
 

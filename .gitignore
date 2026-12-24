@@ -1,8 +1,11 @@
 __pycache__/
 *.pyc
-data/
 *.log
 .pid
 _state.json
 .venv/
 venv/
+
+# 数据库入仓；SQLite 的 wal/shm、日志、pid 不入
+data/*
+!data/kanong.db
