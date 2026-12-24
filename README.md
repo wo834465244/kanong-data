@@ -39,6 +39,32 @@ python -m kanong_data stats
 - `scripts\sync_once.bat` —— 同步一次
 - `scripts\run_loop.bat` —— 常驻循环（可见窗口，写 `data\.pid` / `data\_state.json` / `data\sync.log`）
 
+## 读取接口（本地 JSON HTTP）
+
+```bat
+python -m kanong_data serve --port 8000      :: 或双击 scripts\api_server.bat
+```
+
+| 接口 | 说明 |
+|---|---|
+| `GET /health` | `{"ok":true}` |
+| `GET /stats?fid=282` | 总帖数 / 有正文数 / 楼层数 / 最近一次同步 |
+| `GET /threads?fid=282&limit=20&offset=0` | 帖子列表分页；`total` 为总数 |
+| 　参数 | `q=` 关键词(标题+正文)、`since=2026-12-24`、`min_replies=5`、`order=tid_desc\|tid_asc\|replies_desc\|views_desc\|last_reply_desc\|new_desc`、`with_detail=1` |
+| `GET /threads/<tid>` | 单帖详情：含 `content_text` / `content_html` / `images` |
+| `GET /threads/<tid>/posts` | 该帖所有楼层（`pid, author, posted_at, content_text, is_first`） |
+| `GET /latest?fid=282&limit=20` | 最新发布 |
+| `GET /search?q=关键词&limit=20` | 标题 + 正文搜索 |
+
+只读；所有响应 `application/json; charset=utf-8`，带 `Access-Control-Allow-Origin: *`。
+默认只监听 `127.0.0.1`。
+
+```bat
+curl http://127.0.0.1:8000/threads/13259584
+curl "http://127.0.0.1:8000/latest?limit=5"
+curl "http://127.0.0.1:8000/search?q=支付宝"
+```
+
 ## 配置 `config.json`
 
 | 字段 | 默认 | 说明 |
@@ -92,11 +118,13 @@ kanong-data/
 │  ├─ parse.py     列表 / 详情解析
 │  ├─ db.py        SQLite 存储
 │  ├─ sync.py      同步逻辑（一次 / 循环）
+│  ├─ api.py       本地只读 JSON HTTP 接口
 │  └─ cli.py       命令行入口
 ├─ run_loop.py     常驻循环入口（写 pid/state）
 ├─ scripts/
 │  ├─ sync_once.bat
 │  ├─ run_loop.bat
+│  ├─ api_server.bat
 │  └─ refetch_all.py  清空详情以便重抓
 ├─ config.json
 └─ data/           运行时数据（gitignore）

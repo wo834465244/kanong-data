@@ -103,6 +103,12 @@ def cmd_stats(a):
     db.close()
 
 
+def cmd_serve(a):
+    from . import api
+    cfg = sync.load_config(a.config)
+    api.serve(cfg, host=a.host, port=a.port)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="kanong_data")
     ap.add_argument("--config", default=None, help="config.json 路径")
@@ -131,6 +137,11 @@ def main(argv=None):
     st = sub.add_parser("stats", help="统计")
     st.add_argument("--fid", type=int)
     st.set_defaults(fn=cmd_stats)
+
+    sv = sub.add_parser("serve", help="启动本地只读 JSON 接口")
+    sv.add_argument("--host", default="127.0.0.1")
+    sv.add_argument("--port", type=int, default=8000)
+    sv.set_defaults(fn=cmd_serve)
 
     a = ap.parse_args(argv)
     a.fn(a)
