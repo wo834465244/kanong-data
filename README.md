@@ -65,6 +65,19 @@ curl "http://127.0.0.1:8000/latest?limit=5"
 curl "http://127.0.0.1:8000/search?q=支付宝"
 ```
 
+### Python 里直接用
+
+```python
+from kanong_data.reader import Reader
+r = Reader()                      # 默认读 config.json 里的 db
+r.stats()                         # {'threads': 100, 'with_detail': 100, ...}
+r.threads(limit=20)               # 列表
+r.thread(13259584)                # 单帖详情（content_text / content_html / images）
+r.posts(13259584)                 # 楼层
+r.search("支付宝", limit=10)       # 标题+正文搜索
+r.latest(limit=10)                # 最新
+```
+
 ## 配置 `config.json`
 
 | 字段 | 默认 | 说明 |
