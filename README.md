@@ -49,6 +49,7 @@ python -m kanong_data stats
 | `orderby` | `null` | 可选 `lastpost` / `heats` / `replies` / `views` / `dateline` |
 | `interval` | `60` | 循环间隔秒数 |
 | `sleep` | `0.4` | 请求最小间隔（礼貌限速） |
+| `full_sweep_every` | `10` | 循环模式下每 N 轮做一次 1~5 页全扫，其余轮只扫第 1 页（新帖都在这） |
 | `max_detail_per_sync` | `40` | 单轮最多补拉多少条详情 |
 | `detail_pages` | `1` | 详情取第几页（预留） |
 
@@ -78,7 +79,7 @@ python -m kanong_data stats
 ## 注意事项
 
 - 站点未开放 JSON API：`/api/` 403，`plugin.php?id=magmobileapi` 不可用，`inajax=1` 只返回 XML 包裹的 HTML 片段
-- 默认 0.4s 间隔、3 次重试；请勿并发拉取数千页
+- 默认 1.0s 间隔、3 次重试，命中 429 时按 Retry-After / 8s 起退避；请勿并发拉取数千页
 - 列表页只有标题/作者/时间/回复/浏览，正文需另请求详情页；部分帖子可能需登录（本工具未带 cookie）
 - `data/` 已在 `.gitignore` 中，不随仓库提交
 

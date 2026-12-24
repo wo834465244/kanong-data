@@ -4,7 +4,8 @@
   "pages": 5,
   "orderby": null,
   "interval": 60,
-  "sleep": 0.4,
+  "full_sweep_every": 10,
+  "sleep": 1.0,
   "max_detail_per_sync": 40,
   "detail_pages": 1
 }

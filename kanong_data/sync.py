@@ -18,6 +18,7 @@ def load_config(path=None):
         "sleep": 0.4,
         "max_detail_per_sync": 40,
         "detail_pages": 1,
+        "full_sweep_every": 10,
     }
     if path and os.path.exists(path):
         with open(path, encoding="utf-8") as f:
@@ -118,14 +119,23 @@ def run_loop(cfg, interval=None, max_cycles=None, log_file=None):
     old_stdout = sys.stdout
     if logf:
         sys.stdout = _Tee(old_stdout, logf)
+    sweep_every = int(cfg.get("full_sweep_every", 10) or 10)
+    base_pages = cfg["pages"]
+    if isinstance(base_pages, int):
+        base_pages = list(range(1, base_pages + 1))
     cycle = 0
     try:
         while True:
             cycle += 1
             t0 = time.time()
-            print(f"\n=== sync #{cycle} @ {time.strftime('%Y-%m-%d %H:%M:%S')} ===", flush=True)
+            # 每分钟只扫第 1 页（新帖都在这里）；每 sweep_every 轮做一次全量 1~N 页扫
+            full = ((cycle - 1) % sweep_every == 0)
+            c = dict(cfg)
+            c["pages"] = base_pages if full else [1]
+            print(f"\n=== sync #{cycle} @ {time.strftime('%Y-%m-%d %H:%M:%S')} "
+                  f"{'[full ' + str(base_pages) + 'p]' if full else '[page 1]'} ===", flush=True)
             try:
-                sync_once(cfg, db)
+                sync_once(c, db)
             except Exception as e:  # noqa: BLE001
                 print("  [FATAL]", e, flush=True)
             if max_cycles and cycle >= max_cycles:

@@ -17,10 +17,11 @@ _ctx.verify_mode = ssl.CERT_NONE
 class Fetcher:
     """带最小间隔的抓取器，所有请求串行，避免打爆对方站点。"""
 
-    def __init__(self, sleep=0.4, timeout=20, retries=3):
+    def __init__(self, sleep=0.4, timeout=20, retries=3, ratelimit_wait=8.0):
         self.sleep = sleep
         self.timeout = timeout
         self.retries = retries
+        self.ratelimit_wait = ratelimit_wait
         self._last = 0.0
 
     def _pace(self):
@@ -46,6 +47,17 @@ class Fetcher:
                 with urllib.request.urlopen(req, timeout=self.timeout, context=_ctx) as r:
                     raw = r.read()
                 return raw.decode("utf-8", "replace")
+            except urllib.error.HTTPError as e:
+                last = e
+                if e.code in (429, 503):
+                    # 被站点限流：等久一点再试
+                    try:
+                        wait = float(e.headers.get("Retry-After") or 0)
+                    except Exception:  # noqa: BLE001
+                        wait = 0
+                    time.sleep(wait if wait > 0 else self.ratelimit_wait * (i + 1))
+                else:
+                    time.sleep(1.0 * (i + 1))
             except Exception as e:  # noqa: BLE001
                 last = e
                 time.sleep(1.0 * (i + 1))
