@@ -1,0 +1,102 @@
+# kanong-data
+
+卡农论坛（https://www.51kanong.com ，Discuz! X3.4）帖子列表 + 帖子明细抓取 / 增量同步工具。
+纯 Python 标准库，无第三方依赖（Python ≥ 3.9）。
+
+> 来源站没有 JSON 接口，帖子列表是服务端渲染的 HTML，因此这里做的是 HTML 解析。
+
+## 功能
+
+- 抓版块帖子列表（默认 `fid=282` 羊毛专区，前 5 页，每页 20 条）
+- 抓帖子明细：首帖正文（纯文本 + 原始 HTML + 图片链接）、本页所有回复楼层
+- 落库 SQLite（`data/kanong.db`）：`threads` / `posts` / `sync_log`
+- 增量同步：按 `tid` 去重，列表字段（回复数/浏览数/最后回复）随抓随更；
+  新帖自动补拉详情；回复数变多的帖子自动重拉详情
+- 常驻循环：每 60 秒同步一次（`run_loop.py`）
+
+## 快速开始
+
+```bat
+cd C:\Users\czll\kanong-data
+
+:: 同步一次（默认配置：fid=282，pages=1-5）
+python -m kanong_data sync
+
+:: 自定义
+python -m kanong_data sync --fid 282 --pages 1-5 --max-detail 120
+
+:: 循环同步（每 60 秒一次，日志追加到 data\sync.log）
+python -m kanong_data loop --interval 60 --log data\sync.log
+
+:: 看本地数据
+python -m kanong_data list --limit 20
+python -m kanong_data show 13259584
+python -m kanong_data stats
+```
+
+双击脚本：
+
+- `scripts\sync_once.bat` —— 同步一次
+- `scripts\run_loop.bat` —— 常驻循环（可见窗口，写 `data\.pid` / `data\_state.json` / `data\sync.log`）
+
+## 配置 `config.json`
+
+| 字段 | 默认 | 说明 |
+|---|---|---|
+| `db` | `data/kanong.db` | SQLite 路径（相对项目根） |
+| `fid` | `282` | 版块 ID（羊毛专区） |
+| `pages` | `5` | 抓取前几页（数字或列表） |
+| `orderby` | `null` | 可选 `lastpost` / `heats` / `replies` / `views` / `dateline` |
+| `interval` | `60` | 循环间隔秒数 |
+| `sleep` | `0.4` | 请求最小间隔（礼貌限速） |
+| `max_detail_per_sync` | `40` | 单轮最多补拉多少条详情 |
+| `detail_pages` | `1` | 详情取第几页（预留） |
+
+## 抓取地址
+
+| 用途 | 地址 |
+|---|---|
+| 列表 | `https://www.51kanong.com/yh-{fid}-{page}.htm` |
+| 列表(排序) | `forum.php?mod=forumdisplay&fid={fid}&filter=&orderby={orderby}&page={page}` |
+| 帖子 | `https://www.51kanong.com/xyk-{tid}-{page}.htm` |
+
+## 解析依据
+
+- 列表：`<tbody id="normalthread_{tid}">` 块内取标题 `a.s.xst`、作者 `s-uid-{uid}.htm`、
+  发帖时间 `span.xi1`、浏览 `span.view`、回复 `span.reply`、最后回复人/时间
+- 详情：`<div id="post_{pid}">` 楼层块，正文 `#postmessage_{pid}`，作者 `span.mln`，
+  时间 `#authorposton{pid}`；自动剔除 `div.mag_viewthread`、`div.suggestlog` 等站点噪声
+
+## 数据表
+
+- `threads`：tid 主键；title / author / author_uid / post_time / replies / views /
+  last_reply_user / last_reply_time / content_text / content_html / images / post_count /
+  first_seen_at / last_seen_at / detail_fetched_at / detail_replies_seen
+- `posts`：pid 主键；tid / author / author_uid / posted_at / content_text / is_first
+- `sync_log`：每轮同步记录
+
+## 注意事项
+
+- 站点未开放 JSON API：`/api/` 403，`plugin.php?id=magmobileapi` 不可用，`inajax=1` 只返回 XML 包裹的 HTML 片段
+- 默认 0.4s 间隔、3 次重试；请勿并发拉取数千页
+- 列表页只有标题/作者/时间/回复/浏览，正文需另请求详情页；部分帖子可能需登录（本工具未带 cookie）
+- `data/` 已在 `.gitignore` 中，不随仓库提交
+
+## 目录
+
+```
+kanong-data/
+├─ kanong_data/
+│  ├─ http.py      请求（重试 + 限速）
+│  ├─ parse.py     列表 / 详情解析
+│  ├─ db.py        SQLite 存储
+│  ├─ sync.py      同步逻辑（一次 / 循环）
+│  └─ cli.py       命令行入口
+├─ run_loop.py     常驻循环入口（写 pid/state）
+├─ scripts/
+│  ├─ sync_once.bat
+│  ├─ run_loop.bat
+│  └─ refetch_all.py  清空详情以便重抓
+├─ config.json
+└─ data/           运行时数据（gitignore）
+```

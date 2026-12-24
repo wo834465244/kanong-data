@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+data/
+*.log
+.pid
+_state.json
+.venv/
+venv/

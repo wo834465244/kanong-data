@@ -1,0 +1,140 @@
+# -*- coding: utf-8 -*-
+"""同步逻辑：列表页 → 入库 → 新帖拉详情。"""
+import json
+import time
+
+from . import http, parse
+from .db import DB
+
+
+def load_config(path=None):
+    import os
+    default = {
+        "db": "data/kanong.db",
+        "fid": 282,
+        "pages": 5,
+        "orderby": None,
+        "interval": 60,
+        "sleep": 0.4,
+        "max_detail_per_sync": 40,
+        "detail_pages": 1,
+    }
+    if path and os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            default.update(json.load(f))
+    # 相对路径一律相对项目根目录，避免 cwd 不同导致 db 跑偏
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    if not os.path.isabs(default["db"]):
+        default["db"] = os.path.join(root, default["db"])
+    return default
+
+
+def sync_once(cfg, db=None, verbose=True):
+    """抓 pages 页列表 + 缺详情的帖子。返回统计 dict。"""
+    own = db is None
+    db = db or DB(cfg["db"])
+    fetcher = http.Fetcher(sleep=cfg.get("sleep", 0.4))
+    fid = cfg["fid"]
+    pages = cfg["pages"]
+    if isinstance(pages, int):
+        pages = list(range(1, pages + 1))
+
+    st = {"list_rows": 0, "new": 0, "updated": 0, "details": 0, "errors": []}
+    seen_tids = set()
+    try:
+        for p in pages:
+            url = http.list_url(fid, p, cfg.get("orderby"))
+            try:
+                htmltext = fetcher.get(url, referer=http.BASE)
+            except Exception as e:  # noqa: BLE001
+                st["errors"].append(f"list p{p}: {e}")
+                continue
+            rows = parse.parse_list(htmltext)
+            st["list_rows"] += len(rows)
+            for r in rows:
+                seen_tids.add(r["tid"])
+                state = db.upsert_thread(r, fid)
+                if state == "new":
+                    st["new"] += 1
+                elif state == "updated":
+                    st["updated"] += 1
+            db.conn.commit()
+            if verbose:
+                print(f"  [list p{p}] {url} -> {len(rows)} rows")
+
+        todo = db.threads_need_detail(fid, cfg.get("max_detail_per_sync", 40))
+        for row in todo:
+            tid = row["tid"]
+            try:
+                thtml = fetcher.get(http.thread_url(tid, 1), referer=http.BASE)
+                d = parse.parse_thread(thtml, tid)
+                db.save_detail(d)
+                db.conn.commit()
+                st["details"] += 1
+                if verbose:
+                    print(f"  [detail] {tid} posts={d['post_count']} chars={len(d['content_text'])}")
+            except Exception as e:  # noqa: BLE001
+                st["errors"].append(f"detail {tid}: {e}")
+
+        db.log_sync(fid, ",".join(map(str, pages)), st["list_rows"],
+                    st["new"], st["updated"], st["details"],
+                    "; ".join(st["errors"])[:500])
+        if verbose:
+            print("  [sync]", st)
+        return st
+    finally:
+        if own:
+            db.close()
+
+
+class _Tee:
+    """把 stdout 同时写到控制台和日志文件。"""
+
+    def __init__(self, *streams):
+        self.streams = streams
+
+    def write(self, s):
+        for st in self.streams:
+            try:
+                st.write(s)
+            except Exception:  # noqa: BLE001
+                pass
+        return len(s)
+
+    def flush(self):
+        for st in self.streams:
+            try:
+                st.flush()
+            except Exception:  # noqa: BLE001
+                pass
+
+
+def run_loop(cfg, interval=None, max_cycles=None, log_file=None):
+    """每 interval 秒同步一次。"""
+    import sys
+    interval = interval or cfg.get("interval", 60)
+    db = DB(cfg["db"])
+    logf = open(log_file, "a", encoding="utf-8") if log_file else None
+    old_stdout = sys.stdout
+    if logf:
+        sys.stdout = _Tee(old_stdout, logf)
+    cycle = 0
+    try:
+        while True:
+            cycle += 1
+            t0 = time.time()
+            print(f"\n=== sync #{cycle} @ {time.strftime('%Y-%m-%d %H:%M:%S')} ===", flush=True)
+            try:
+                sync_once(cfg, db)
+            except Exception as e:  # noqa: BLE001
+                print("  [FATAL]", e, flush=True)
+            if max_cycles and cycle >= max_cycles:
+                break
+            sleep = max(1.0, interval - (time.time() - t0))
+            print(f"  ... next in {sleep:.0f}s", flush=True)
+            time.sleep(sleep)
+    finally:
+        sys.stdout = old_stdout
+        if logf:
+            logf.close()
+        db.close()
